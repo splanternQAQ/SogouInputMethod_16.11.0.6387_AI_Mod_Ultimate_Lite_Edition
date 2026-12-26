@@ -18,6 +18,8 @@
 > 
 > **基本只要会许愿就能帮助本仓库了，有没有人愿意帮忙呢QAQ肘击AI给我肘击得难受死了**
 ---
+![圣诞版展示](images/圣诞16.11魔改版展示.png)
+**圣诞版展示，很漂亮吧，智乃可爱捏~**
 
 ## 一、怎么安装
 本来要powershell安装的，但是那也太麻烦了，我就搞成exe的了，下载好后像正常安装点两下就好了[去release下载](https://github.com/splanternQAQ/SogouInputMethod_16.11.0.6387_AI_Mod_Ultimate_Lite_Edition/releases/)
