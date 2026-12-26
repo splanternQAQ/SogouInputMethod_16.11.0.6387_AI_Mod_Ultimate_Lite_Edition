@@ -1,76 +1,19 @@
-源码与构建脚本（搜狗输入法16.11.0.6387_AI魔改终极精简版）
-======================================================
+R2 · Windows x64 构建
 
-本目录是安装包/卸载器的全部"源码"，体积很小；程序文件树已按清理要求删除，
-内容都固化在 成品\ 主 zip 里（198 项，含 CEFRuntime 网页引擎）。
+在仓库根目录运行。使用 Python 3.12、Windows PowerShell 5.1、ps2exe 1.0.18、系统 tar 和 7-Zip ZS。设置 SEVEN_ZIP 指向 7z.exe（同目录需有 7z.dll 和 License.txt），SEVEN_R 指向独立版 7zr.exe。
 
-文件清单
---------
-- setup_gui.ps1        安装向导 GUI 源码（WinForms，9 步流程；含 CEF 引擎部署、hosts 断网保险）
-- uninstall_gui.ps1    专用卸载向导 GUI 源码（编译为 成品\uninstall卸载魔改版.exe，-requireAdmin）
-- reg2ps.py            install.reg → apply_reg.ps1 转换器（逐项直写注册表，避开 .reg 导入被拦截）
-- build_single_exe.py  v2：以成品主 zip + Optional.zip 作载荷拼到 SogouSetup.exe 尾部（格式 [exe][zip][int64 len][SGPKGAI1]）
-- rebuild_pkg.py       以现有主 zip 为唯一基做幂等重建（隔离联网库 + 刷新脚本/README/安装向导），可重复运行
-- restore_inputs.py    从已发布的单文件安装器里还原 SogouSetup.exe / 主 zip / Optional.zip（仓库里不存这三样）
-- slim_v3.py           早期：从官方安装目录精简出 ProgramFiles 树（历史脚本，目录已删仅供参考）
-- build_zip.py         早期：从 staging 目录打主 zip（历史脚本，源目录已删，仅供参考）
-- sogou_purple.ico     深紫图标（256/128/64/48/32/16）
-- pkg_stage\           包根内容参考：install.ps1（脚本版安装）、apply_reg.ps1、uninstall.ps1、短语导入说明.txt
-                       （README.md 与 SogouSetup.exe 不再放副本：README 以 成品\README.md 为准，
-                        安装向导由 setup_gui.ps1 现场编译）
+外部输入须自行准备。仓库仅提供构建代码、清单与界面资源。
+- build_tmp\base11\ 放 11.0.0.4909 官方解包树，保留版本目录、$PLUGINSDIR、$SYSDIR 和 SogouExe。
+- build_tmp\dual\sogou_pinyin_guanwang16.11.exe 放 16.11.0.6387 原包，build_tmp\dual\base16\ 放对应解包树。
+- build_tmp\pack\pkg\CEFRuntime\ 放匹配的网页运行库，DictSeed\sgim_gd_em_ext.bin 放在同级。构建脚本会校验摘要。
+- 根目录 Optional.zip 提供 HandInput\1.1.0.3449 的 13 个文件。联网组件摘要见 cloud_inventory.json。
+- 两个版本均需要 pkg_stage_11 和 pkg_stage_16。修改任一 uninstall.ps1 后同步更新两份 setup_gui 的卸载脚本 SHA-256。
 
-仓库里放什么
-------------
-成品目录只保留用户真正会用的两个 exe + README + 本源码目录：
-- 搜狗输入法16.11.0.6387_AI魔改终极精简版（无广无组件断网禁更新）.exe  单文件安装器（159MB）
-- uninstall卸载魔改版.exe                                                专用卸载器（78KB）
-主 zip（131MB）、Optional.zip（28MB）、SogouSetup.exe（91KB）都是构建中间产物，不入库；
-要重新打包时先跑 restore_inputs.py 从安装器里还原，再跑 rebuild_pkg.py / build_single_exe.py。
-注意：单文件安装器 159MB 超过 GitHub 100MB 硬限制，只能作为 Release 资产上传（见 .gitignore）。
+PowerShell 命令（分别将 11 换为 16 即可构建另一版）
+python .\源码与构建脚本\build_variants_11.py
+powershell.exe -NoProfile -File .\源码与构建脚本\compile_11.ps1
+python .\源码与构建脚本\build_11_packages.py --output .\dist
 
-编译与重建命令（在本目录的上级运行，PS 5.1 需 UTF-8 BOM）
---------------------------------------------------------
-0. 仓库里没有构建中间产物，先从发布版安装器还原（会生成 成品\SogouSetup.exe、主 zip、Optional.zip）：
-   python 源码与构建脚本\restore_inputs.py
-1. 编译安装向导：
-   Import-Module ps2exe
-   Invoke-ps2exe -inputFile 源码与构建脚本\setup_gui.ps1 -outputFile 成品\SogouSetup.exe `
-       -noConsole -x64 -iconFile 源码与构建脚本\sogou_purple.ico `
-       -title '搜狗输入法16.11.0.6387_AI魔改终极精简版' -description 'Sogou IME AI-Mod Ultimate Slim Installer (unofficial)'
-2. 编译卸载向导：
-   Invoke-ps2exe -inputFile 源码与构建脚本\uninstall_gui.ps1 `
-       -outputFile "成品\uninstall卸载魔改版.exe" `
-       -noConsole -x64 -requireAdmin -iconFile 源码与构建脚本\sogou_purple.ico `
-       -title '搜狗输入法16.11卸载程序' -description 'Sogou IME AI-Mod Uninstaller (unofficial)'
-3. 重建主 zip（改了 install.ps1 / uninstall.ps1 / README / SogouSetup.exe 后跑一次，幂等）：
-   python 源码与构建脚本\rebuild_pkg.py
-   （以 成品\主 zip 为唯一基，不再依赖任何外部源目录；
-     它会把 ProgramFiles 下的 networkbase.dll / SGCurlHelper.dll / shiply.dll 迁到
-     Quarantine_NetworkLibs\，并校验这三个库没有漏回 ProgramFiles）
-4. 拼单文件安装器：
-   python 源码与构建脚本\build_single_exe.py
+每步成功后再继续。不要启用 Python -O。每版生成两个 EXE，构建结束由 7zr 和 tar 双解逐文件核对。16.11 仅在打包副本内改动两份 SogouPY.ime 的菜单指向，原厂签名失效。发布前在 32 位和 64 位窗口分别测试右键全局设置、切换和选词上屏。
 
-关键设计备忘
-------------
-- 设置/皮肤盒子窗口的界面由 CEF 网页引擎渲染（官方首开设置时联网下载 ~120MB）；
-  本包把引擎内置到 CEFRuntime\，安装时部署到 C:\ProgramData\SGAIAssistant\Browser\，
-  已存在的文件不覆盖不降级。SGWebRender/SGMiniBrowserHelperHost 及 10 个 cupf、
-  Data\runtime.ini 等 16 个文件已恢复进 ProgramFiles（曾因砍掉导致设置窗口完全打不开）。
-- 断网是三层：① 联网库物理不安装（networkbase/SGCurlHelper/shiply 隔离在包内，
-  全包没有任何二进制静态导入它们）② 防火墙封出站 —— 安装时扫描安装目录 + 系统 IME 目录，
-  把找到的每一个 exe 都封掉（不用固定名单，避免漏掉新 exe）；只有你主动勾了云同步
-  才放行 SGMyInput ③ hosts 把搜狗域名钉到 127.0.0.1 —— 因为输入法内核 SogouPy.ime
-  是加载进 ctfmon（系统进程）里跑的，防火墙按 exe 路径管不到进程内联网。
-  hosts 域名分两级：A 级永远封（遥测/配置/更新/广告 + 内核硬编码代理域名），
-  B 级只在没勾云同步时封（account/cloud/get/api.sugg）；每次安装先清旧块再重写。
-- 注册表一律 apply_reg.ps1 直写 + 回读校验（火绒等会静默拦 .reg 导入）。
-- 结束时用 schtasks /RL LIMITED 技巧以普通权限重启 ctfmon，免注销。
-- ps2exe 无控制台模式下错误流会弹 MessageBox：安装逻辑用 SilentlyContinue + 显式回读兜底。
-
-已知限制
---------
-- hosts 只能挡域名。搜狗在域名被封后可能改用硬编码 IP 直连（社区实测过），
-  所以真正兜底的还是"联网库不安装 + 防火墙"；如果哪天发现仍有外联，
-  抓包确认目标 IP 后再补防火墙远程地址规则。
-- 隔离三个联网库后，若设置窗口的某些联网类页面报错，属于预期（那些页面本来就没内容可加载）；
-  需要时把 Quarantine_NetworkLibs\ 里的三个文件拷回 ProgramFiles\16.11.0.6387\ 即可恢复。
+无版本后缀的旧向导、pkg_stage 和 patch_menu_native.py 属于历史实现，R2 不调用。旧工具只改 SGTool，无法覆盖应用内菜单。

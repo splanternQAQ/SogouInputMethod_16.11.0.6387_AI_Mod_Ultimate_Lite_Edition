@@ -1,0 +1,2 @@
+pkg_stage_11/uninstall.ps1 -text
+pkg_stage_16/uninstall.ps1 -text

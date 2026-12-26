@@ -1,0 +1,170 @@
+{
+  "11.0.0.4909": {
+    "Cloud\\PersonalCenter.cupf": {
+      "size": 3625847,
+      "sha": "58174A8AC91BC3029BBB8998E57F3D7BB6EEB7A7E1400BBE5703BF701ACBED91"
+    },
+    "Cloud\\PersonalCenter.ini": {
+      "size": 29932,
+      "sha": "D7D55005008D04C19CD8251C37BEF947B997186573F12BA55AC613DEB590A87A"
+    },
+    "Cloud\\SogouCloud.exe": {
+      "size": 1627128,
+      "sha": "C090E16954A8CEF43080C2B6350630006982122DCE34E4A20746EB341797A3F7"
+    },
+    "Cloud\\ThirdPassport.ini": {
+      "size": 4160,
+      "sha": "7B9C4D2CCD63D84D3E4F88FD16713D321F03495914E9F03DCF85C2C32DD49708"
+    },
+    "Cloud\\ThirdPassportIcon\\QQ.png": {
+      "size": 880,
+      "sha": "E2B06B13F08AC43783778551685865BEF280C5DB9BEB22EFDE73B12786FCCAAC"
+    },
+    "Cloud\\ThirdPassportIcon\\renren.png": {
+      "size": 691,
+      "sha": "9C2A168F8CD5B9C96BFB6A9AD142AFF8E6E09ECA4DF1E0E76457AFD1C8000D64"
+    },
+    "Cloud\\ThirdPassportIcon\\sina.png": {
+      "size": 650,
+      "sha": "017E2493456B1ADECDFB92C1A90CFA56307AA3FAC626BF261813B0BC3C00A103"
+    },
+    "Cloud\\ThirdPassportIcon\\weixin.png": {
+      "size": 1696,
+      "sha": "D14396D0D6AF33F39F464D083AF604421A6CA8BD3E9EB22EE73F96925C5984EF"
+    },
+    "Cloud\\UserExportDll.dll": {
+      "size": 2209264,
+      "sha": "2A9A09441C444D245ED7131A57E37C76662237E5E567046351D43A0F7A78C371"
+    },
+    "Cloud\\userNetSchedule.exe": {
+      "size": 2417648,
+      "sha": "2F362B6F2618C9A546B1E8AE1F027C5A4FD09C84CA748AB9B58A4FB97C36D8B0"
+    }
+  },
+  "16.11.0.6387": {
+    "CEFRuntime\\SG1.0.0.10.dll": {
+      "size": 2399616,
+      "sha": "601D5D07D10CA401736FF468FE36ABBF4FB596ED6B498D89BCEFE7B1CF5DB348"
+    },
+    "CEFRuntime\\SGMiniBrowserHelperHost.dll": {
+      "size": 2399616,
+      "sha": "601D5D07D10CA401736FF468FE36ABBF4FB596ED6B498D89BCEFE7B1CF5DB348"
+    },
+    "CEFRuntime\\SGMiniBrowserHelperHost1.0.0.10.dll": {
+      "size": 2399616,
+      "sha": "601D5D07D10CA401736FF468FE36ABBF4FB596ED6B498D89BCEFE7B1CF5DB348"
+    },
+    "CEFRuntime\\cef.pak": {
+      "size": 2133001,
+      "sha": "F7C12B789CD28AD0879B848CC31CF91AFCF4FB6CC27D6F26CB0311A3782CFECC"
+    },
+    "CEFRuntime\\chrome_elf.dll": {
+      "size": 834544,
+      "sha": "4C4667303BB292633CFDFEE58EB2386287893844A292189BFD94BDF862684EC9"
+    },
+    "CEFRuntime\\icudtl.dat": {
+      "size": 10505952,
+      "sha": "594637E10B8F5C97157413528F0CBF5BC65B4AB9E79F5FA34FE268092655EC57"
+    },
+    "CEFRuntime\\libcef.dll": {
+      "size": 101723632,
+      "sha": "942E638C91A4AF33723E46138080FF34476BDF0DBCF31A3CDECE29027693A6FB"
+    },
+    "CEFRuntime\\locales\\en-US.pak": {
+      "size": 42619,
+      "sha": "77062A07B1F242A19E8B917C5FC6D34F7B9BA294BA014143983475CC5189994A"
+    },
+    "CEFRuntime\\locales\\zh-CN.pak": {
+      "size": 194554,
+      "sha": "4EEF78CB12CFB5385DB3F1DEC7252DA7670D3A0D9A860517CB1EA66B2C7C7696"
+    },
+    "CEFRuntime\\natives_blob.bin": {
+      "size": 83328,
+      "sha": "1CAE202ADA016CF455ABF69D583524A1D37A1371AD4EFDFAC4BAED07C6402BDD"
+    },
+    "CEFRuntime\\snapshot_blob.bin": {
+      "size": 237188,
+      "sha": "D1E85849C44DF27A0BBD4A05A795125AE29799830BEEBF600B6C800C9E07DDFE"
+    },
+    "CEFRuntime\\v8_context_snapshot.bin": {
+      "size": 554544,
+      "sha": "A286E620BDFB4487A0F38FEC7FD4858CA8ADE90DBA28C3A67F4BC7FEF6CA7D16"
+    },
+    "Cloud\\Data\\PersonalCenter.ini": {
+      "size": 29932,
+      "sha": "D7D55005008D04C19CD8251C37BEF947B997186573F12BA55AC613DEB590A87A"
+    },
+    "Cloud\\PersonalCenter.cupf": {
+      "size": 3624965,
+      "sha": "014C14114FE38F07CC19271069B942DF0AB80A82FFF0236D78F0C92618020CBD"
+    },
+    "Cloud\\SGCurlHelper.dll": {
+      "size": 2543488,
+      "sha": "27FB3281F8A482678449D01B4D6F4BE883FB029CB49018D64D852A56C0889EB6"
+    },
+    "Cloud\\SGMiniBrowserHelperHost.dll": {
+      "size": 2399616,
+      "sha": "601D5D07D10CA401736FF468FE36ABBF4FB596ED6B498D89BCEFE7B1CF5DB348"
+    },
+    "Cloud\\SGMyInput.exe": {
+      "size": 19733888,
+      "sha": "7E91B1B32421A28E9A35FA768F15D48F2EC1BA2BA3CF06BF0C572FFA908CDA07"
+    },
+    "Cloud\\SGWebRender.exe": {
+      "size": 2129280,
+      "sha": "6A1588BF5C7CB76B4E2E0A518D0264B4EC1C74C1B91AF5B6013A57DC335391A4"
+    },
+    "Cloud\\SogouCloud.exe": {
+      "size": 21010304,
+      "sha": "4C878DB4A6E96767F17F42B55A3F8203B0208D8812B30B588E05B1B4A6BBF313"
+    },
+    "Cloud\\ThirdPassport.ini": {
+      "size": 4160,
+      "sha": "1ADCFB09C56087256AEBDCD9B611CDA7B32000FDE3A9BEC3FD659EB1862C17DC"
+    },
+    "Cloud\\ThirdPassportIcon\\QQ.png": {
+      "size": 880,
+      "sha": "E2B06B13F08AC43783778551685865BEF280C5DB9BEB22EFDE73B12786FCCAAC"
+    },
+    "Cloud\\ThirdPassportIcon\\renren.png": {
+      "size": 691,
+      "sha": "9C2A168F8CD5B9C96BFB6A9AD142AFF8E6E09ECA4DF1E0E76457AFD1C8000D64"
+    },
+    "Cloud\\ThirdPassportIcon\\sina.png": {
+      "size": 650,
+      "sha": "017E2493456B1ADECDFB92C1A90CFA56307AA3FAC626BF261813B0BC3C00A103"
+    },
+    "Cloud\\ThirdPassportIcon\\weixin.png": {
+      "size": 1696,
+      "sha": "D14396D0D6AF33F39F464D083AF604421A6CA8BD3E9EB22EE73F96925C5984EF"
+    },
+    "Cloud\\UserExportDll.dll": {
+      "size": 3440512,
+      "sha": "04C07860DD50FA78A3362C0D9786D62538865F101CC563A429044438D97F4D59"
+    },
+    "Cloud\\UserExportDll64.dll": {
+      "size": 4111744,
+      "sha": "D88FAADC47F59B650927E607465A36A353B14D1A703FC260F63BFA811025BF96"
+    },
+    "Cloud\\networkbase.dll": {
+      "size": 4082560,
+      "sha": "E5CF3C43AB8F5E3D4935567B64CE7DD537FEB1D2DC0DE135FFCC138C425EE40D"
+    },
+    "Cloud\\sgim_gd_cloud_ca_convert.bin": {
+      "size": 70012,
+      "sha": "3366E0450080F3558016D8F7986EB0FF701B33533ECC7AA7F3FB58C4CB9155BA"
+    },
+    "Cloud\\skin_btn_tips.cupf": {
+      "size": 24520,
+      "sha": "10449D5F0A3951B72EED34CE1D70B4B9F343646DF6EBC46BFDFAF3CEDF60A1AE"
+    },
+    "Cloud\\skin_recommend.cupf": {
+      "size": 315367,
+      "sha": "B60D0D68865C59AE525FCE57B25C42B721EC80B1373BA469F23B14187F257771"
+    },
+    "Cloud\\userNetSchedule.exe": {
+      "size": 10191232,
+      "sha": "6D5D8B039250ADB3E8B2F5AC6A3F20DFDFA7B7D4BBDA1FD46A5B8A54B33F17B4"
+    }
+  }
+}
