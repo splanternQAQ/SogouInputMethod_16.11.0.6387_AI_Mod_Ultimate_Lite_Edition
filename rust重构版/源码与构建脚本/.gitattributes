@@ -1,5 +1,6 @@
 # GUI templates are expanded with universal newlines. Payloads retain R4 byte formats.
 setup_gui.ps1 text eol=lf
+expand_payload.ps1 text eol=lf
 embedded_core.ps1 text eol=lf
 removal_retry.ps1 text eol=lf
 pkg_stage_11/*.ps1 text eol=crlf

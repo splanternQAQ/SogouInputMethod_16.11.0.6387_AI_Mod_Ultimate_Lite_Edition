@@ -4,11 +4,13 @@ import base64
 import hashlib
 import os
 import re
+import shutil
 import sys
 import tomllib
 
 HERE = Path(__file__).resolve().parent
 SHARED = HERE / 'shared'
+SEVEN_R = Path(os.environ.get('SEVEN_R') or shutil.which('7zr.exe') or HERE.parent / 'build_tmp' / '7zr.exe')
 PROFILES = {
     '11': ('11.0.0.4909', '11.0'),
     '16': ('16.11.0.6387', '16.11'),
@@ -65,6 +67,10 @@ def build(major):
     sys.path.insert(0, str(HERE))
     from build_core import checked_module
     template = source(HERE / 'setup_gui.ps1')
+    # 无工具时仍可预览 UI。封装时必须使用与向导摘要一致的解包程序。
+    digest = hashlib.sha256(SEVEN_R.read_bytes()).hexdigest().upper() if SEVEN_R.is_file() else 'PREVIEW_ONLY'
+    helpers = insert(source(HERE / 'expand_payload.ps1'), '__EXTRACTOR_SHA256__', digest)
+    template = insert(template, '# INSERT_ARCHIVE_HELPERS', helpers)
     template = insert(template, '# INSERT_EMBEDDED_CORE', source(HERE / 'embedded_core.ps1'))
     template = insert(template, '# INSERT_REMOVAL_RETRY', source(HERE / 'removal_retry.ps1'))
     ui = source(HERE / 'ui' / 'installer.ps1')

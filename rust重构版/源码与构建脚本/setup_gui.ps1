@@ -150,6 +150,7 @@ function Read-Blob([IO.FileStream]$fs, [long]$offset, [long]$length, [string]$ou
     } finally { $out.Dispose() }
 }
 
+# INSERT_ARCHIVE_HELPERS
 function Extract-Payload([string]$target,[bool]$SkipCef=$false) {
     $ErrorActionPreference='Stop'
     if(!$target){$target=Join-Path $env:TEMP ('SogouAI__MAJOR___pkg_'+[guid]::NewGuid().ToString('N'))}
@@ -158,30 +159,24 @@ function Extract-Payload([string]$target,[bool]$SkipCef=$false) {
     [void][IO.Directory]::CreateDirectory($target)
     if([IO.Directory]::GetFileSystemEntries($target).Length){throw '解包目录非空，已保留原文件。'}
     $arcTmp=Join-Path $target 'payload.7z'
-    $tar=Join-Path $env:SystemRoot 'System32\tar.exe'
     $sevenR=$null
     $fs=[IO.File]::OpenRead($exePath)
     try{
         $layout = Get-SgPackageLayout $fs
         Read-Blob $fs $layout.Payload.Offset $layout.Payload.Length $arcTmp
-        if (![IO.File]::Exists($tar)) {
-            $sevenR = Join-Path $target '7zr.exe'
-            Read-Blob $fs $layout.Extractor.Offset $layout.Extractor.Length $sevenR
-        }
+        $sevenR = Join-Path $target '7zr.exe'
+        Read-Blob $fs $layout.Extractor.Offset $layout.Extractor.Length $sevenR
     }finally{$fs.Dispose()}
-    $omit=@()
-    if([IO.File]::Exists($tar)){
-        if($SkipCef){$omit+='--exclude=pkg/CEFRuntime'}
-        $err=& $tar -xf $arcTmp @omit -C $target 2>&1
-    }elseif($sevenR){
-        if($SkipCef){$omit+='-x!pkg\CEFRuntime'}
-        $err=& $sevenR x $arcTmp ('-o'+$target) -y -bso0 -bsp0 @omit 2>&1
-    }else{throw '缺少系统 tar.exe 和内置解包工具。'}
-    if($LASTEXITCODE -ne 0){throw ("解包失败 "+($err -join ' '))}
-    [IO.File]::Delete($arcTmp)
-    $pkg=Assert-SgLocalFile (Join-Path $target 'pkg')
-    if(![IO.Directory]::Exists($pkg)){throw '未找到安装包的 pkg 目录。'}
-    return $pkg
+    try {
+        return Expand-SgArchive $arcTmp $target $sevenR $SkipCef
+    } finally {
+        foreach ($file in $arcTmp, $sevenR) {
+            if ($file) {
+                try { [IO.File]::Delete((Assert-SgLocalFile $file)) }
+                catch { Write-Warning $_.Exception.Message }
+            }
+        }
+    }
 }
 # 仅解包模式提供可独立使用的命令行目录，不启动安装或写入系统状态。
 if ($env:SOGOUAI_UNPACK) {
@@ -1252,7 +1247,8 @@ function Start-SgNetworkJob([bool]$Online){
         $work=[hashtable]::Synchronized(@{Online=$Online;Label=$caption;Verified=$false;Partial=$false;CanRestore=($IsFull -and $VER -eq $entry.version)})
         $pipe=[PowerShell]::Create()
         $code=''
-        foreach($name in 'Assert-SgLocalFile','Get-SgStateRoot','Get-SgLegacyRust','Assert-SgPlainPath','Get-SgKnownDirectory','Test-SgSignedCore','Get-SgDigest','Get-SgRemovalIdentity','Get-SgInstallHistory','Read-SgRemovalRecord','Get-SgInstallState','Get-SgFileDigest','Read-SgPackageBlock','Get-SgPackageLayout','Read-Blob','Extract-Payload','Get-SgExpanded','Clear-SgSetupTemp','Invoke-SgNetworkWorker'){
+        foreach($name in 'Assert-SgLocalFile','Get-SgStateRoot','Get-SgLegacyRust','Assert-SgPlainPath','Get-SgKnownDirectory','Test-SgSignedCore','Get-SgDigest','Get-SgRemovalIdentity','Get-SgInstallHistory','Read-SgRemovalRecord','Get-SgInstallState','Get-SgFileDigest','Read-SgPackageBlock','Get-SgPackageLayout','Read-Blob',
+            'Invoke-SgExtractor','Remove-SgAttempt','Move-SgExtractedPackage','Expand-SgArchive','Extract-Payload','Get-SgExpanded','Clear-SgSetupTemp','Invoke-SgNetworkWorker'){
             $code+='function '+$name+' {'+[Environment]::NewLine+(Get-Command $name -CommandType Function -ErrorAction Stop).Definition+[Environment]::NewLine+'}'+[Environment]::NewLine
         }
         [void]$pipe.AddScript($code).AddStatement().AddCommand('Invoke-SgNetworkWorker').AddArgument($work).AddArgument($entry.dest).AddArgument($entry.version).AddArgument($Online).AddArgument($exePath).AddArgument($script:Root)

@@ -36,7 +36,8 @@ SCRIPT_DIR = os.path.join(HERE, 'pkg_stage_11')
 WIZDIR = os.path.join(OUT, 'build_tmp', 'variant11')
 
 SEVEN_ZIP = os.environ.get('SEVEN_ZIP', r'C:\Program Files\7-Zip-Zstandard\7z.exe')
-SEVEN_R = os.environ.get('SEVEN_R') or shutil.which('7zr.exe') or os.path.join(OUT,'build_tmp','7zr.exe')
+sys.path.insert(0, HERE)
+from build_variants import SEVEN_R
 MARKER = b'SGPKGAI1'
 MARKER_X = b'SGPKGAX1'
 
@@ -489,7 +490,10 @@ def merge_wizard(wizard, arc, out, pkg, want):
         if ("'%s'='%s'" % (name, digest)).encode('ascii') not in gui:
             raise ValueError('向导中的脚本摘要已过期，请重新生成和编译 ' + name)
     payload = open(arc, 'rb').read()
-    sevenr = open(SEVEN_R, 'rb').read()
+    sevenr = SEVEN_R.read_bytes()
+    extractor_hash = hashlib.sha256(sevenr).hexdigest().upper()
+    if f"$expectedHash = '{extractor_hash}'".encode('ascii') not in gui:
+        raise ValueError('7zr.exe 与向导摘要不符，请设置 SEVEN_R 后重新生成并编译向导')
     data = (base + payload + struct.pack('<q', len(payload)) + MARKER +
             sevenr + struct.pack('<q', len(sevenr)) + MARKER_X)
     temp = out + '.new'
