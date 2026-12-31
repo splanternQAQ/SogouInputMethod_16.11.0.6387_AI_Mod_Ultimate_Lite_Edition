@@ -46,11 +46,11 @@ function Get-RepairSources([string]$Package) {
     Log ('修复来源　'+$origin)
     return [pscustomobject]@{ Origin=$origin; Files=$files }
 }
-function Invoke-SogouRepair([string]$Package,[string]$Dest) {
+function Invoke-SogouRepair([string]$Package,[string]$Dest,[scriptblock]$NetworkConsent=$null) {
     $ErrorActionPreference='Stop'
     if(!(Test-Path -LiteralPath (Join-Path $Dest '16.11.0.6387') -PathType Container)){throw '所选位置没有 16.11.0.6387。请先选择原安装目录或点击开始安装。'}
     $current=Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\SogouInput' -ErrorAction SilentlyContinue
     if($current.Version -and $current.Version -ne '16.11.0.6387'){throw '本机登记了其他版本。为避免混装，请使用对应版本的安装包。'}
     if($current.'(default)' -and $current.'(default)'.TrimEnd('\') -ne $Dest.TrimEnd('\')){throw '请将安装目录改为当前搜狗所在位置后重试。'}
-    Invoke-SgRepairPlan $Package $Dest '16.11.0.6387' (Get-RepairSources $Package)
+    Invoke-SgRepairPlan $Package $Dest '16.11.0.6387' (Get-RepairSources $Package) -NetworkConsent $NetworkConsent
 }

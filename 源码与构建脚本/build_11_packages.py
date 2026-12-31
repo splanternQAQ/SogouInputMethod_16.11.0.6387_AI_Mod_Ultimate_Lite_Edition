@@ -490,6 +490,8 @@ def merge_wizard(wizard, arc, out, pkg, want):
             raise ValueError('向导中的脚本摘要已过期，请重新生成和编译 ' + name)
     payload = open(arc, 'rb').read()
     sevenr = open(SEVEN_R, 'rb').read()
+    if hashlib.sha256(sevenr).hexdigest().encode('ascii') not in gui:
+        raise ValueError('7zr.exe 已更换，请重新生成和编译向导')
     data = (base + payload + struct.pack('<q', len(payload)) + MARKER +
             sevenr + struct.pack('<q', len(sevenr)) + MARKER_X)
     temp = out + '.new'

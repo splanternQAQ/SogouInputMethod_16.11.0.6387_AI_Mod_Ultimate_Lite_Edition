@@ -1,4 +1,10 @@
-R4 安装器维护分支 · Windows x64
+R5 PowerShell 安装器 · Windows x64
+
+发布说明
+
+R5_what-can-i-say 的附件使用本次同步的向导和随包脚本，界面仍显示 R4。发布标签早于源码同步，请使用包含本说明的 main 提交。Rust 独立工程见 rust重构版，两个工程的构建输入目录互不共用。
+
+图形安装和一键修复遇到联网限制未确认时允许用户选择继续，默认选否。继续不代表已断网。命令行默认仍要求联网校验通过，仅显式传入 -AllowUnverifiedNetwork 才接受风险。文件、记录及注册失败仍中止。断网并清理仍需验证策略。
 
 工程入口
 
@@ -8,12 +14,13 @@ R4 安装器维护分支 · Windows x64
 
 无安装验证
 
-以下命令从仓库根目录执行。使用 Windows PowerShell 5.1 x64、Python 3.12 或更高版本及系统 tar.exe。按 .gitattributes 检出文件，避免手工转码。第一条运行临时文件与模拟对象测试，第二条生成全部四份向导。
+以下命令从仓库根目录执行。使用 Windows PowerShell 5.1 x64、Python 3.12 或更高版本及系统 tar.exe。按 .gitattributes 检出文件，避免手工转码。生成前先将环境变量 SEVEN_R 指向独立版 7zr.exe 的绝对路径。生成、测试、构建应使用同一份工具，变更后必须重新生成和编译。发布构建仍需系统 tar 支持 LZMA2 进行交叉校验，用户安装时优先使用经 SHA-256 校验的内置 7zr。
 
 powershell.exe -NoProfile -File .\tests\install_safety.tests.ps1
 python -X utf8 -I -B .\源码与构建脚本\build_variants.py
+powershell.exe -NoProfile -File .\tests\lzma.tests.ps1
 
-将两份原始 R4 发布档放在 build_tmp\R4 下，或替换命令中的文件路径。
+可选的历史对照步骤。verify_r4.py 固定了最初两份发布档的摘要，后续替换过的 R4 和 R5 附件不能用作该基线。将两份原始 R4 发布档放在 build_tmp\R4 下，或替换命令中的文件路径。
 
 python -X utf8 -I -B .\源码与构建脚本\verify_r4.py .\build_tmp\R4\11.0.7z .\build_tmp\R4\16.11.7z
 

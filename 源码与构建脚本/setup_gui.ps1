@@ -159,6 +159,7 @@ function Extract-Payload([string]$target,[bool]$SkipCef=$false) {
     $arcTmp=Join-Path $target 'payload.7z'
     $tar=Join-Path $env:SystemRoot 'System32\tar.exe'
     $sevenR=$null
+    $issues=@()
     $fs=[IO.File]::OpenRead($exePath)
     try{
         $end=$fs.Length
@@ -173,21 +174,48 @@ function Extract-Payload([string]$target,[bool]$SkipCef=$false) {
             if($tag -ne $expected -or $length -le 0 -or $length -ge ($end-16)){throw '安装包标记或数据长度异常。'}
             $end=$end-16-$length
             if($expected -eq 'SGPKGAI1'){Read-Blob $fs $end $length $arcTmp}
-            elseif(![IO.File]::Exists($tar)){
-                $sevenR=Join-Path $target '7zr.exe'
-                Read-Blob $fs $end $length $sevenR
+            else{
+                $toolPath=Join-Path $target '7zr.exe'
+                try{
+                    Read-Blob $fs $end $length $toolPath
+                    $sevenR=$toolPath
+                }catch{$issues+="内置 7zr.exe 写入失败：$($_.Exception.Message)"}
             }
         }
     }finally{$fs.Dispose()}
-    $omit=@()
-    if([IO.File]::Exists($tar)){
-        if($SkipCef){$omit+='--exclude=pkg/CEFRuntime'}
-        $err=& $tar -xf $arcTmp @omit -C $target 2>&1
-    }elseif($sevenR){
-        if($SkipCef){$omit+='-x!pkg\CEFRuntime'}
-        $err=& $sevenR x $arcTmp ('-o'+$target) -y -bso0 -bsp0 @omit 2>&1
-    }else{throw '缺少系统 tar.exe 和内置解包工具。'}
-    if($LASTEXITCODE -ne 0){throw ("解包失败 "+($err -join ' '))}
+    $done=$false
+    foreach($engine in '7zr.exe','tar.exe'){
+        $builtin=$engine -eq '7zr.exe'
+        $tool=if($builtin){$sevenR}else{$tar}
+        if(!$tool -or ![IO.File]::Exists($tool)){$issues+="找不到 $engine";continue}
+        $scratch=Assert-SgLocalFile (Join-Path $target ([guid]::NewGuid().ToString('N')))
+        [void][IO.Directory]::CreateDirectory($scratch)
+        if([IO.Directory]::GetFileSystemEntries($scratch).Length){throw '临时解包目录非空。'}
+        $omit=@()
+        try{
+            if($builtin){
+                if($SkipCef){$omit+='-x!pkg\CEFRuntime'}
+                $handle=[IO.File]::Open((Assert-SgLocalFile $tool),'Open','Read','Read')
+                try{
+                    $digest=[Security.Cryptography.SHA256]::Create()
+                    try{$actual=[BitConverter]::ToString($digest.ComputeHash($handle)).Replace('-','')}finally{$digest.Dispose()}
+                    if($actual -ne '__SEVENHASH__'){throw '内置工具校验失败，未执行。'}
+                    $err=& $tool x $arcTmp ('-o'+$scratch) -y -bso0 -bsp0 @omit 2>&1
+                }finally{$handle.Dispose()}
+            }else{
+                if($SkipCef){$omit+='--exclude=pkg/CEFRuntime'}
+                $err=& $tool -xf $arcTmp @omit -C $scratch 2>&1
+            }
+            if($LASTEXITCODE -ne 0){throw "退出码 $LASTEXITCODE $($err -join ' ')"}
+            $candidate=Assert-SgLocalFile (Join-Path $scratch 'pkg')
+            if(![IO.File]::Exists((Assert-SgLocalFile (Join-Path $candidate 'install.ps1')))){throw '未找到完整的 pkg 目录。'}
+        }catch{$issues+="$engine 解包失败：$($_.Exception.Message)";continue}
+        [IO.Directory]::Move($candidate,(Assert-SgLocalFile (Join-Path $target 'pkg')))
+        [IO.Directory]::Delete($scratch,$false)
+        $done=$true
+        break
+    }
+    if(!$done){throw ('解包失败，请核对下载文件和临时目录。'+($issues -join ' | '))}
     [IO.File]::Delete($arcTmp)
     $pkg=Assert-SgLocalFile (Join-Path $target 'pkg')
     if(![IO.Directory]::Exists($pkg)){throw '未找到安装包的 pkg 目录。'}
@@ -1268,10 +1296,10 @@ function Update-SgOverview {
     $summary.Text="本次安装  $short    "+($names -join '  ·  ')
     $tipEntry.SetToolTip($summary,$summary.Text)
     if($script:phase -eq 'idle' -and !$log.TextLength){
-        $lastLine.Text=if($script:sgProbe.Kind -eq 'Same' -and $script:policyHint -eq 'Restricted'){'已检测到断网配置。要移除联网组件和缓存，点击「断网并清理」。'}
+        $lastLine.Text=if($script:sgProbe.Kind -eq 'Same' -and $script:policyHint -eq 'Restricted'){'检测到限制配置，尚需核验。要移除联网组件和缓存，点击「断网并清理」。'}
             elseif($script:sgProbe.Kind -eq 'Same' -and $script:policyHint -eq 'Cloud'){'登录云同步  →  试打自己的词、检查皮肤  →  关闭设置  →  断网并清理'}
             elseif($chkCloud -and $chkCloud.Checked){'开始安装  →  登录云同步  →  确认资料已下载  →  断网并清理'}
-            else{'安装或转换  →  按提示重启  →  试打「你好」。未选择云同步，安装时自动限制联网。'}
+            else{'安装或转换  →  按提示重启  →  试打「你好」。未选择云同步，安装时将尝试限制联网。'}
     }
 }
 function Update-EntryButtons {
@@ -1332,7 +1360,7 @@ function Update-EntryButtons {
     Set-SgAction $btnUndo $(if(!$pendingInstall){'未发现中断的安装。'})
     Set-SgAction $btnSkins $(if($IsFull){''}else{$entryWhy})
     $toolsHint.Text=if($block){$block}elseif($kind -eq 'Official'){"已识别官方版。转换时会隔离推广、升级器和已知模型，保留用户数据。"}elseif(!$e){'安装后可打开设置和试打。灰色项目可点击查看启用方法。'}elseif($IsFull -and ($handReason -or $cloudReason)){'云组件可点「恢复联网」补回。添加手写请勾选后重新安装。'}else{'可打开设置检查候选和外观，或在下方直接试打。'}
-    if(!$block -and $kind -eq 'Same' -and $script:policyHint -eq 'Restricted'){$toolsHint.Text='已阻止搜狗联网。点「恢复联网」补回云组件，再点「登录云同步」。'
+    if(!$block -and $kind -eq 'Same' -and $script:policyHint -eq 'Restricted'){$toolsHint.Text='检测到限制配置，实际效果以规则核验为准。点「恢复联网」补回云组件，再点「登录云同步」。'
         if(!$IsFull){$toolsHint.Text='已阻止搜狗联网。可导入 .ssf，恢复联网请使用同版可加组件安装器。'} }
     elseif(!$block -and $kind -eq 'Same' -and $script:policyHint -eq 'Cloud'){$toolsHint.Text='已检测到云联网配置。登录、核对词库并下载皮肤后，请关闭设置并点「断网并清理」。'}
     if(!$block -and $kind -eq 'OtherMod'){$toolsHint.Text="当前 $seenShort 精简版。设置和卸载针对当前版本，换装 $short 后请重启。"}
@@ -1629,7 +1657,11 @@ $btnRepair.Add_Click({
         foreach($name in 'ime_support.ps1','repair___MAJOR__.ps1'){
             . ([scriptblock]::Create((Read-SgPackageScript $pkg $name)))
         }
-        Invoke-SogouRepair $pkg $d.dest
+        Invoke-SogouRepair $pkg $d.dest -NetworkConsent {
+            param($why)
+            [void](Log ('[修复] 联网限制未确认。'+$why))
+            return ([Windows.Forms.MessageBox]::Show($f,($why+[Environment]::NewLine+'搜狗可能联网。是否仅继续修复输入功能？不会开启防火墙或更改联网模式。'),'联网限制未确认','YesNo','Warning','Button2') -eq 'Yes')
+        }
         Update-SgRuntimeNotice
         $okRepair=!$script:runtimeWarning
         if($okRepair -and $isV11){Log '文件和注册检查完成。请在本窗口与记事本各切换两次并试打。'}
@@ -1996,9 +2028,11 @@ function Invoke-SgSelectedInstall {
     $prompt=if($sgBefore.Version){"本机已安装搜狗输入法 $($sgBefore.Version)（$label）。是否确定安装 $VER（$edition）？"}else{"是否确定安装搜狗输入法 $VER（$edition）？"}
     $review=$prompt+[Environment]::NewLine+[Environment]::NewLine+$summary.Text+[Environment]::NewLine+$dest+[Environment]::NewLine+[Environment]::NewLine+
         '将关闭搜狗进程，备份并替换系统输入文件，更新并核对防火墙和 hosts，再注册并设置默认输入法。未勾选的可选组件会被移除。'+[Environment]::NewLine
+    $preflight=Get-SgNetworkNotice
+    if($preflight){$review+='【联网预检】'+$preflight+' 安装器不会开启防火墙。限制失败时可选择继续，搜狗可能联网。'+[Environment]::NewLine}
     if(!$isV11){$review+='右键「全局设置」使用原生属性页。两份 SogouPY.ime 已修改，原厂签名失效，安装后请重启。'+[Environment]::NewLine}
     if($chkCloud -and $chkCloud.Checked){$review+='云相关程序按系统策略出站，目标不限于登录。云候选可能上传输入内容。'+[Environment]::NewLine}
-    else{$review+='将限制已知搜狗程序联网，重装会移除已装的云组件。'+[Environment]::NewLine}
+    else{$review+='将尝试限制已知搜狗程序联网，重装会移除已装的云组件。'+[Environment]::NewLine}
     if($script:sgProbe.Kind -eq 'OtherMod'){$review+="将从 $($script:sgProbe.Version) 换成 $VER。会备份已识别的旧引擎文件，个人词库和皮肤保留。换装后请重启电脑。"+[Environment]::NewLine}
     if($script:sgProbe.Kind -eq 'Official'){$review+="已检测到官方 $($script:sgProbe.Version)，将备份并隔离已知推广、升级及模型文件，再安装 $VER。"+[Environment]::NewLine}
     if([Windows.Forms.MessageBox]::Show($f,($review+'已保存工作并确定继续吗？'),'确认本次安装','YesNo','Question','Button2') -ne 'Yes'){return}
@@ -2013,7 +2047,7 @@ function Invoke-SgSelectedInstall {
         "· 逐个核对新旧文件，写入失败时按记录恢复"+[Environment]::NewLine +
         "· 文件仍被占用时停止安装，请重启后重试"+[Environment]::NewLine +
 "继续吗？"))) { return }
-    if (!(Confirm-Step '第 3 步：联网设置' '将先配置并核对防火墙与 hosts。策略未生效时将停止注册。继续吗？')){return}
+    if (!(Confirm-Step '第 3 步：联网设置' '将先配置并核对防火墙与 hosts。限制未生效时可选择继续安装或撤销。继续吗？')){return}
         if (-not (Confirm-Step '第 4 步：写入注册表' (
 "即将新增/覆盖这些注册表位置（搜狗输入法本体）：`n" +
 "  HKLM\SOFTWARE\Microsoft\CTF\TIP\{E7EA138E-...}`n" +
@@ -2054,6 +2088,14 @@ function Invoke-SgSelectedInstall {
         $current=Get-SgInstallState $dest $VER
         if($current.Kind -ne $sgBefore.Kind -or $current.Dir -ne $sgBefore.Dir -or $current.Version -ne $sgBefore.Version){throw '安装信息已改变，请重新检测。'}
         $tx=New-SgTransaction $dest $VER
+        $tx.NetworkConsent={
+            param($why)
+            [void](Log ('[联网限制未通过] '+$why))
+            $msg=$why+[Environment]::NewLine+[Environment]::NewLine+
+                '搜狗可能访问网络，包括上传输入内容或下载资源。安装器不会开启防火墙，也不会强制覆盖冲突的 hosts。'+[Environment]::NewLine+
+                '选「是」继续安装，保留已有防护，之后可用「断网并清理」重试。选「否」停止安装并尝试回滚。'
+            return ([Windows.Forms.MessageBox]::Show($f,$msg,'联网限制未确认，仍要继续安装吗？','YesNo','Warning','Button2') -eq 'Yes')
+        }
         $change=Start-SgConversion $current $dest $VER $Root $useCloud $useOpt $useHand $tx
         $verDir=Join-Path $dest $VER
         Log '[2/11] 正在写入并校验所选程序和组件…'
@@ -2118,7 +2160,7 @@ function Invoke-SgSelectedInstall {
 
         Log '[7/11] 复核本次安装的联网限制…'
         Assert-SgNetwork $dest $VER $useCloud $tx
-        $script:policyHint=if($useCloud){'Cloud'}else{'Restricted'}
+        $script:policyHint=if($tx.NetworkWarning){'Unknown'}elseif($useCloud){'Cloud'}else{'Restricted'}
         $updateVerified=$false
         try{Log (Protect-SgUpdates $dest $VER);$updateVerified=$true}
         catch{Log ('更新保护未完整通过。'+$_.Exception.Message)}
@@ -2261,7 +2303,8 @@ function Invoke-SgSelectedInstall {
         }
         $checks += ,@('官方守护服务已占位（0字节）', $guardOk)
         $checks += ,@('更新开关和升级程序占位已核对',$updateVerified)
-        $checks += ,@('本包防火墙规则、程序路径和 hosts 已核对',(Test-SogouNetworkPolicy $dest $VER $useCloud))
+        $networkOK=(!$tx.NetworkWarning -and (Test-SogouNetworkPolicy $dest $VER $useCloud))
+        if(!$networkOK){$script:policyHint='Unknown';Log ('[警告] '+$tx.NetworkWarning+' 联网限制未确认，请核对后重试。')}
         $noUpd = $true
         foreach ($u in @('PinyinUp.exe', 'SGDownload.exe')) {
             $up = Join-Path $verDir $u
@@ -2280,8 +2323,9 @@ function Invoke-SgSelectedInstall {
         if($imeState -eq 'reboot' -and !$script:runtimeWarning){$script:runtimeWarning='输入引擎已变更，请保存工作并重启 Windows 后再切换、试打。'}
         Log ('      文件和配置自检：' + $(if (!$allOk) { '有项目未通过，见上面 × 行' } elseif ($imeState -eq 'reboot') { '等待重启，尚未验证输入' } else { '通过，仍需手动试打' }))
         Log ''
-        if (-not $allOk -or $imeState -eq 'reboot') {
+        if (!$networkOK -or -not $allOk -or $imeState -eq 'reboot') {
             $notice = if ($imeState -eq 'reboot') { $script:runtimeWarning } else { '' }
+            if(!$networkOK){$notice='安装已完成，但联网限制未确认，搜狗可能联网。可在处理防火墙或 hosts 问题后点击「断网并清理」。'+$notice}
             if(!$allOk){$notice+=' 安装自检未全部通过，请查看日志中的 × 项。'}
             Log $notice
             [void][System.Windows.Forms.MessageBox]::Show($notice, '需要检查', 'OK', 'Warning')
@@ -2294,8 +2338,9 @@ function Invoke-SgSelectedInstall {
         [System.Windows.Forms.MessageBox]::Show(($failureText+[Environment]::NewLine+'请点「查看日志」核对文件路径与回滚结果。'), '安装未完成', 'OK', 'Warning') | Out-Null
     }
     $progress.Value=if($ok){12}else{$script:runStage}
-    $script:phase=if(!$ok){'failed'}elseif(!$allOk){'check'}elseif($imeState -eq 'reboot'){'reboot'}else{'done'}
+    $script:phase=if(!$ok){'failed'}elseif(!$allOk -or !$networkOK){'check'}elseif($imeState -eq 'reboot'){'reboot'}else{'done'}
     $stepInfo.Text=switch($script:phase){'failed'{'安装中断'}'reboot'{'等待重启'}'done'{'配置通过 · 请试打'}default{'自检未通过'}}
+    if($ok -and !$networkOK){$stepInfo.Text='已安装 · 联网限制未确认'}
     $lastLine.Text='具体操作条目和自检结果请点「查看日志」。'
     $script:sgProbe=$null
     $tbDest.Enabled=$true; $btnBr.Enabled=$true

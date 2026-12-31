@@ -1,7 +1,7 @@
 ﻿# Command-line entry for a clean installation. Use the wizard for validated migration.
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
-param([string]$Dest, [switch]$WantCloud, [switch]$WantOpt, [switch]$NoCloud, [switch]$WantHand)
+param([string]$Dest, [switch]$WantCloud, [switch]$WantOpt, [switch]$NoCloud, [switch]$WantHand, [switch]$AllowUnverifiedNetwork)
 $ErrorActionPreference = 'Stop'
 if ($NoCloud -and $WantCloud) {throw '不能同时选择 -WantCloud 和 -NoCloud。'}
 function Get-SgExpanded([string]$Path) {
@@ -157,6 +157,7 @@ try {
         throw '检测到已有安装或目标目录非空，请使用图形向导核对现有文件并进行迁移。'
     }
     $tx=New-SgTransaction $Dest $VER
+    if($AllowUnverifiedNetwork){$tx.NetworkConsent={param($why) Write-Warning "联网限制未确认，搜狗可能联网。$why";return $true}}
     Write-Host '[1/8] 校验安装文件并备份…'
     $plan=New-SgInstallPlan $tx $Root $wantCloud $wantOpt $useHand
     Write-Host '[2/8] 写入程序和所选组件…'
@@ -240,6 +241,7 @@ try {
     Assert-SgFiles $plan.System
     Assert-SgRegistration
     Complete-SgTransaction $tx
+    if($tx.NetworkWarning){Write-Warning $tx.NetworkWarning}
     if($VER -eq '16.11.0.6387' -and !$wantCloud){
         try{Write-Host (Remove-SgCef $env:ProgramData)}catch{Write-Warning $_.Exception.Message}
     }

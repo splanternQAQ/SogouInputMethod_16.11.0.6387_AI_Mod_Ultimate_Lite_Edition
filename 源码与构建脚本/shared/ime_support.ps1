@@ -261,16 +261,18 @@ function Get-SogouManagedNetworkRules($Plan,[string]$Store,[string]$OnlyPrefix='
         [pscustomobject]@{Rule=$r;Path=$p;Legacy=$legacy}
     }
 }
-function Test-SogouNetworkPolicy([string]$Target,[string]$Version,[bool]$Online,[string[]]$IgnoreNames=@()){
+function Test-SogouNetworkPolicy([string]$Target,[string]$Version,[bool]$Online,[string[]]$IgnoreNames=@(),$Reason=$null){
     $ErrorActionPreference='Stop'
     try{
         $plan=Get-SogouNetworkPlan $Target $Version $Online
         $before=[IO.File]::ReadAllText($plan.Hosts)
-        if($before -cne (Get-SogouHostsText $before $plan.Policy)){return $false}
+        if($before -cne (Get-SogouHostsText $before $plan.Policy)){throw 'hosts 中的搜狗规则与所选模式不符。请检查自动同步或重写 hosts 的工具。'}
         $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
         foreach($name in 'Domain','Public','Private'){
             $profile=@($profiles | Where-Object Name -eq $name)
-            if($profile.Count -ne 1 -or [string]$profile[0].Enabled -ne 'True' -or [string]$profile[0].AllowLocalFirewallRules -eq 'False'){return $false}
+            if($profile.Count -ne 1){throw "防火墙配置 $name 读取到 $($profile.Count) 项，应为 1 项。"}
+            if([string]$profile[0].Enabled -ne 'True'){throw "防火墙配置 $name 未启用或状态未知。请检查 Windows 防火墙设置。"}
+            if([string]$profile[0].AllowLocalFirewallRules -eq 'False'){throw "防火墙配置 $name 不接受本地规则。请联系策略管理员。"}
         }
         $found=@{}
         foreach($row in Get-SogouManagedNetworkRules $plan 'ActiveStore'){
@@ -283,11 +285,14 @@ function Test-SogouNetworkPolicy([string]$Target,[string]$Version,[bool]$Online,
             if($row.Legacy -or $r.DisplayName -notlike ($plan.Policy.Prefix+'-Block*') -or
                 $r.Action -ne 'Block' -or [string]$r.Enabled -ne 'True' -or $r.Profile -ne 'Any' -or
                 $r.PrimaryStatus -ne 'OK' -or !$active -or
-                !$plan.Rules.ContainsKey($key) -or $found.ContainsKey($key)){return $false}
+                !$plan.Rules.ContainsKey($key) -or $found.ContainsKey($key)){
+                throw "防火墙规则核对失败 $($r.DisplayName) 方向=$($r.Direction) 动作=$($r.Action) 启用=$($r.Enabled) 配置=$($r.Profile) 状态=$($r.PrimaryStatus)/$($r.EnforcementStatus) 旧规则=$($row.Legacy) 路径匹配=$($plan.Rules.ContainsKey($key)) 重复=$($found.ContainsKey($key))"
+            }
             $found[$key]=$true
         }
-        return ($found.Count -gt 0 -and $found.Count -eq $plan.Rules.Count)
-    }catch{return $false}
+        if(!$found.Count -or $found.Count -ne $plan.Rules.Count){throw "防火墙生效规则不完整，实际 $($found.Count) 条，预期 $($plan.Rules.Count) 条。"}
+        return $true
+    }catch{if($null -ne $Reason){$Reason.Value=$_.Exception.Message};return $false}
 }
 function Set-SogouNetwork([string]$Target,[string]$Version,[bool]$Online,[scriptblock]$OnProgress=$null,$Transaction=$null){
     $ErrorActionPreference='Stop'

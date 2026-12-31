@@ -191,11 +191,32 @@ try {
         function Remove-NetFirewallRule {process{$flags.Rules.Remove($_.Name)}}
         function Invoke-SgHelper {$flags.Starts++}
         $tx=New-SgTransaction $target $ver
-        Expect-Error {Start-SgInstallPolicy $tx $target $ver $false} '联网策略未生效'
+        Expect-Error {Start-SgInstallPolicy $tx $target $ver $false} '联网策略未生效.*Domain 未启用'
         Expect-Error {Invoke-SgInstallHelpers $tx $null $false} '联网策略未生效'
         Check ($flags.Starts -eq 0 -and $flags.Rules.Count -eq 3) 'no registration helper when a firewall profile is disabled'
         Undo-SgTransaction $tx
         Check ($flags.Rules.Count -eq 1 -and $flags.Rules[$oldName] -and (Read-ContentText $hostsFile) -eq '127.0.0.1 localhost') 'rollback preserves old rules and restores hosts bytes'
+        $tx=New-SgTransaction $target $ver
+        $flags.Prompts=0
+        $tx.NetworkConsent={$flags.Prompts++;return $false}
+        Expect-Error {Start-SgInstallPolicy $tx $target $ver $false} '联网策略未生效'
+        Undo-SgTransaction $tx
+        Check ($flags.Prompts -eq 1 -and !$flags.Starts -and $flags.Rules.Count -eq 1) 'decline restores previous policy'
+        $tx=New-SgTransaction $target $ver
+        $tx.NetworkConsent={$flags.Prompts++;return $true}
+        [void](Start-SgInstallPolicy $tx $target $ver $false)
+        Invoke-SgInstallHelpers $tx ([pscustomobject]@{System=@();Items=@()}) $false
+        Assert-SgNetwork $target $ver $false $tx
+        Check ($flags.Starts -eq 4 -and $flags.Prompts -eq 2 -and $tx.NetworkWarning) 'opt-in continues once and reports unverified policy'
+        Undo-SgTransaction $tx
+        $flags.Starts=0
+        Check ((Get-SgNetworkNotice) -match 'Domain') 'preflight reports disabled profile'
+        $tx=New-SgTransaction $target $ver
+        $tx.NetworkConsent={return $true}
+        $tx.JournalFailed=$true
+        Expect-Error {Confirm-SgNetworkGap $tx 'journal failure'} '联网策略未生效'
+        Check (!$tx.NetworkWarning) 'journal failure cannot use relaxed path'
+        Undo-SgTransaction $tx
         $flags.Allow=$true
         $tx=New-SgTransaction $target $ver
         [void](Start-SgInstallPolicy $tx $target $ver $false)
@@ -203,6 +224,14 @@ try {
         Check ($flags.Starts -eq 4 -and $flags.Rules.Count -eq 3) 'helpers run after verified policy and both COM views'
         Complete-SgTransaction $tx
         Check ($flags.Rules.Count -eq 2 -and !$flags.Rules[$oldName] -and (Test-SogouNetworkPolicy $target $ver $false)) 'old rules retired on commit'
+        $keepNames=@($flags.Rules.Keys)
+        function Set-SogouHosts {throw 'hosts 写入后校验失败，模拟其他工具改写。'}
+        $tx=New-SgTransaction $target $ver
+        $tx.NetworkConsent={return $true}
+        $msg=Start-SgInstallPolicy $tx $target $ver $false
+        Check ($msg -match 'hosts 写入后校验失败' -and $tx.NetworkWarning) 'hosts conflict warns and permits explicit consent'
+        Complete-SgTransaction $tx
+        Check ($flags.Rules.Count -eq 2 -and $flags.Rules[$keepNames[0]] -and $flags.Rules[$keepNames[1]]) 'hosts failure keeps existing firewall rules'
     }
     Test-NetworkRecord
 

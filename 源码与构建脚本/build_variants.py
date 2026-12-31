@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import sys
+import shutil
 
 HERE = Path(__file__).resolve().parent
 SHARED = HERE / 'shared'
@@ -69,7 +70,8 @@ def build(major):
     tools.append("$script:SgCloudInventory=@'\n" + source(SHARED / 'cloud_inventory.json') + "\n'@")
     template = insert(template, '        # INSERT_CLOUD_TOOLS', '\n'.join(tools))
     icons = ';'.join(f"{n}='{image('icons/' + n + '.png')}'" for n in ICON_NAMES)
-    common = dict(VERSION=version, MAJOR=major, LABEL=label, BACKGROUND=background,
+    seven = Path(os.environ.get('SEVEN_R') or shutil.which('7zr.exe') or HERE.parent / 'build_tmp' / '7zr.exe')
+    common = dict(SEVENHASH=hashlib.sha256(seven.read_bytes()).hexdigest(), VERSION=version, MAJOR=major, LABEL=label, BACKGROUND=background,
                   FOCUS=focus, ICONS='@{' + icons + '}', BANNER=image('banner.png'))
     for kind, config in ART[major].items():
         values = dict(common, WIDTH=str(config['w']), COLOR=config['tone'], CREDIT=config['credit'],

@@ -69,12 +69,13 @@ function New-SgTransaction([string]$Target, [string]$Version) {
         Sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     }
     Write-SgJson $active $journal
-    return [pscustomobject]@{Folder=$folder; Active=$active; Info=$journal; Count=0; OldRules=@()}
+    return [pscustomobject]@{Folder=$folder; Active=$active; Info=$journal; Count=0; OldRules=@(); NetworkConsent=$null; NetworkWarning=""; JournalFailed=$false}
 }
 
 function Add-SgRecord($Tx, $Record) {
     $Tx.Count++
-    Write-SgJson (Join-Path $Tx.Folder ('{0:D6}.json' -f $Tx.Count)) $Record
+    try { Write-SgJson (Join-Path $Tx.Folder ('{0:D6}.json' -f $Tx.Count)) $Record }
+    catch { $Tx.JournalFailed=$true; throw }
 }
 
 function New-SgFilePlan($Tx, $Items) {
@@ -117,7 +118,14 @@ function Write-SgFile([string]$Src, [string]$Dst, [string]$Before, [string]$Afte
             }
             [IO.File]::Delete($tmp + '.old')
         } else { [IO.File]::Move($tmp, $Dst) }
-        if ((Get-SgDigest $Dst) -ne $After) { throw "写入后校验失败 $Dst" }
+        $current=Get-SgDigest $Dst
+        if ($current -ne $After) {
+            if ([IO.Path]::GetFileName($Dst) -eq 'hosts') {
+                $detail=if(!$current){'未找到文件'}elseif($current -eq $Before){'已变回写入前的内容'}else{'内容与写入前及预期结果均不一致'}
+                throw "hosts 写入后校验失败，$detail。请检查 hosts 管理工具和系统防护记录。"
+            }
+            throw "写入后校验失败 $Dst"
+        }
     } finally {
         if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
     }
@@ -151,7 +159,10 @@ function Undo-SgFile($Tx, $Record) {
     $dst = Assert-SgLocalFile $Record.Dst
     $now = Get-SgDigest $dst
     if ($now -eq $Record.Before) { return }
-    if ($now -ne $Record.After) { throw "文件被其他程序修改，保留现场 $dst" }
+    if ($now -ne $Record.After) {
+        if ([IO.Path]::GetFileName($dst) -eq 'hosts') { throw 'hosts 当前内容与备份及预期均不匹配，或文件已不存在。为保护自定义条目，未强制覆盖。请保留备份并核对差异。' }
+        throw "文件被其他程序修改，保留现场 $dst"
+    }
     if ($Record.Before) {
         if ($Record.Save -notmatch '^[a-f0-9]{32}\.bak$') { throw '备份编号无效。' }
         $copy = Assert-SgLocalFile (Join-Path $Tx.Folder $Record.Save)
@@ -259,24 +270,57 @@ function Invoke-SgRegistration($Tx, [string]$Package, [string]$Target, [switch]$
     Assert-SgRegistration
 }
 
+function Get-SgNetworkNotice {
+    $ErrorActionPreference='Stop'
+    try {
+        $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
+        $bad=@(foreach($name in 'Domain','Public','Private'){
+            $row=@($profiles|Where-Object Name -eq $name)
+            if($row.Count -ne 1 -or [string]$row[0].Enabled -ne 'True' -or [string]$row[0].AllowLocalFirewallRules -eq 'False'){$name}
+        })
+        if($bad.Count){return ('防火墙配置未启用或不接受本地规则：'+($bad -join '、'))}
+        $hostsFile=Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+        if(![IO.File]::Exists($hostsFile) -or ([IO.File]::GetAttributes($hostsFile) -band [IO.FileAttributes]::ReadOnly)){return 'hosts 不存在或只读。'}
+    }catch{return '无法提前确认防火墙或 hosts 状态。'}
+}
+function Confirm-SgNetworkGap($Tx,[string]$Reason){
+    if($Tx -and $Tx.NetworkWarning){return}
+    $accepted=$false
+    if($Tx -and $Tx.NetworkConsent -and !$Tx.JournalFailed){
+        $answer=@(& $Tx.NetworkConsent $Reason)
+        $accepted=$answer.Count -eq 1 -and $answer[0] -is [bool] -and $answer[0]
+    }
+    if(!$accepted){
+        throw "联网策略未生效，已停止注册。$Reason"
+    }
+    $Tx.NetworkWarning="联网限制未通过验证，搜狗可能联网。$Reason"
+}
 function Assert-SgNetwork([string]$Target, [string]$Version, [bool]$Online, $Tx) {
+    if($Tx -and $Tx.NetworkWarning){return}
     $ignore = @()
     if ($Tx) { $ignore = @($Tx.OldRules | ForEach-Object { $_.Name }) }
-    if (!(Test-SogouNetworkPolicy $Target $Version $Online -IgnoreNames $ignore)) {
-        throw '联网策略未生效，已停止注册。请检查防火墙、组策略与 hosts。'
+    $reason=''
+    if (!(Test-SogouNetworkPolicy $Target $Version $Online -IgnoreNames $ignore -Reason ([ref]$reason))) {
+        Confirm-SgNetworkGap $Tx $reason
     }
 }
 
 function Start-SgInstallPolicy($Tx, [string]$Target, [string]$Version, [bool]$Online) {
     $ErrorActionPreference = 'Stop'
-    $note = Set-SogouNetwork $Target $Version $Online -Transaction $Tx
+    try { $note = Set-SogouNetwork $Target $Version $Online -Transaction $Tx }
+    catch {
+        if($Tx.JournalFailed -or $_.Exception.Message -match '备份校验失败|数据范围|路径包含链接|无效文件路径|替换时发生并发修改'){throw}
+        Confirm-SgNetworkGap $Tx $_.Exception.Message
+        return $Tx.NetworkWarning
+    }
     Assert-SgNetwork $Target $Version $Online $Tx
+    if($Tx.NetworkWarning){return $Tx.NetworkWarning}
     return $note
 }
 
 function Complete-SgTransaction($Tx) {
     [IO.File]::Move($Tx.Active, (Join-Path $Tx.Folder 'committed.json'))
-    if ($Tx.OldRules.Count) {
+    if (!$Tx.NetworkWarning -and $Tx.OldRules.Count) {
         try { $Tx.OldRules | Remove-NetFirewallRule -ErrorAction Stop }
         catch { Write-Warning ('旧防火墙规则清理未完成，请检查联网设置。' + $_.Exception.Message) }
     }
@@ -493,7 +537,7 @@ function Enable-SgRepairProfile {
     Log '已核对语言列表和两种位数的输入服务。'
 }
 
-function Invoke-SgRepairPlan([string]$Package, [string]$Dest, [string]$Version, $Sources) {
+function Invoke-SgRepairPlan([string]$Package, [string]$Dest, [string]$Version, $Sources, [scriptblock]$NetworkConsent=$null) {
     $ErrorActionPreference = 'Stop'
     $items = @(foreach ($key in $Sources.Files.Keys) {
         $entry = $Sources.Files[$key]
@@ -504,6 +548,7 @@ function Invoke-SgRepairPlan([string]$Package, [string]$Dest, [string]$Version, 
         [pscustomobject]@{Src=$entry.Source;Dst=$dst}
     })
     $tx = New-SgTransaction $Dest $Version
+    $tx.NetworkConsent=$NetworkConsent
     try {
         $changes = @(New-SgFilePlan $tx $items)
         Install-SgFiles $tx $changes
@@ -512,9 +557,8 @@ function Invoke-SgRepairPlan([string]$Package, [string]$Dest, [string]$Version, 
         $online = $false
         if (!(Test-SogouNetworkPolicy $Dest $Version $false)) {
             if (![IO.File]::Exists((Join-Path $Dest "$Version\PersonalCenter.cupf"))) {
-                throw '请先用安装向导恢复限制联网规则，再尝试修复。'
-            }
-            $online = $true
+                $online = $false
+            } else { $online = $true }
         }
         Assert-SgNetwork $Dest $Version $online $tx
         Invoke-SgRegistration $tx $Package $Dest -InputOnly
