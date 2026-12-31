@@ -270,7 +270,7 @@ function Resolve-DestPath([string]$raw) {
 
 # ---- build form ----
 $f=New-Object Windows.Forms.Form
-$f.Text='搜狗拼音 __LABEL__ AI魔改版  ·  2026 圣诞版  ·  安装与维护 · R4'
+$f.Text='搜狗拼音 __LABEL__ AI魔改版  ·  2026 圣诞版  ·  安装与维护 · R5'
 $f.Font=[Drawing.Font]::new('Microsoft YaHei UI',9)
 $f.StartPosition='CenterScreen'
 $f.FormBorderStyle='FixedSingle'
@@ -1178,7 +1178,7 @@ $modCheck.Add_Click({
         $script:modClient=[Net.Http.HttpClient]::new()
         $script:modClient.Timeout=[TimeSpan]::FromSeconds(12)
         $script:modClient.MaxResponseContentBufferSize=2097152
-        $script:modClient.DefaultRequestHeaders.UserAgent.ParseAdd('SogouLite-Installer/R4')
+        $script:modClient.DefaultRequestHeaders.UserAgent.ParseAdd('SogouLite-Installer/R5')
         $script:modRepoProbe=$false
         $script:modRequest=$script:modClient.GetAsync($modApi+'/releases/latest')
         $modTimer.Start()
